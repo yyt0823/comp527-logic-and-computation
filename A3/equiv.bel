@@ -1,0 +1,172 @@
+% Natural Deduction 
+% Author: Brigitte Pientka
+
+
+LF o : type =  % formulas
+  | ⊃ : o → o → o
+  | ⊤ : o
+  | ∧   : o → o → o
+  | ∨   : o → o → o
+  | ¬  : o → o
+;
+
+--prefix ¬ 10.
+--infix ∧ 5 right.
+--infix ∨ 4 right.
+--infix ⊃ 3 right.
+
+
+% Alternative Natural deduction
+LF nd/alt : o → type = 
+  | ⊃nI : (nd/alt A → nd/alt B)
+	 → nd/alt (A ⊃ B)
+  | ⊃nE : nd/alt (A ⊃ B) → nd/alt A
+	 → nd/alt B
+  | ∧nI : nd/alt A → nd/alt B → nd/alt  (A ∧ B)
+  | ∧nE : nd/alt (A ∧ B) → (nd/alt A → nd/alt B → nd/alt C) → nd/alt C
+  | ∨nIl : nd/alt A → nd/alt (A ∨ B)
+  | ∨nIr : nd/alt B → nd/alt (A ∨ B)
+  | ∨nE  :  nd/alt (A ∨ B)
+        → (nd/alt A → nd/alt C)
+        → (nd/alt B → nd/alt C)
+	      
+        → nd/alt C
+  | ⊤nI : nd/alt ⊤
+;
+
+
+rec p0 : [ ⊢ nd/alt (A ∧ B ⊃ A)]  =
+[ ⊢ ⊃nI \u. ∧nE u (\a.\b. a)] ;
+
+rec p1 : [ ⊢ nd/alt ((A ∧ B) ⊃ (B ∧ A))] =
+[ ⊢ ⊃nI \u. ∧nE u (\a.\b. ∧nI b a)];
+
+rec l4A: [ ⊢ nd/alt ((A ∧ (B ∨ C)) ⊃ (A ∧ B) ∨ (A ∧ C)) ] =
+[ ⊢ ⊃nI \u. ∧nE u (\a.\bc. (∨nE bc (\b. ∨nIl (∧nI a b)) (\c. ∨nIr (∧nI a c)))) ]
+;
+
+%
+schema ctx = nd/alt A ;
+
+ % ----------------------------------------
+  
+
+ % Original Natural deduction
+LF nd : o → type = 
+  | ⊃I : (nd A → nd B)
+	 → nd (A ⊃ B)
+  | ⊃E : nd (A ⊃ B) → nd A
+	 → nd B
+  | ∧I : nd A → nd B → nd  (A ∧ B)
+  | ∧El : nd (A ∧ B) → nd A
+  | ∧Er : nd (A ∧ B) → nd B
+  | ∨Il : nd A → nd (A ∨ B)
+  | ∨Ir : nd B → nd (A ∨ B)
+  | ∨E  :  nd (A ∨ B)
+        → (nd A → nd C)
+        → (nd B → nd C)        
+        → nd C
+  | ⊤I : nd ⊤
+;
+
+
+schema nctx = nd A ;
+
+%{
+
+So far, we've seen how to define relations between derivation trees.
+Now, we define a function that takes in a given derivation tree 
+and returns another.
+
+This function implements the theorem:
+
+If Rel [Γ] [Γ']   and [Γ ⊢ nd/alt A] then [Γ' ⊢ nd A] 
+
+"If Γ and Γ' are related 
+  and Γ ⊢ nd/alt A   (i.e. there is a derivation nd/alt A in the alternative nat. ded system)
+then 
+  Γ' ⊢ nd A  (i.e. there is a derivation nd A in the original nat. ded. system)
+
+}%
+
+
+
+inductive Rel : {Γ:ctx} {Γ' : nctx} ctype =
+  | empty : Rel [ ] [ ]
+  | cons  : Rel [Γ] [Γ']
+	    → Rel [Γ, a:nd/alt A[]] [Γ', a:nd A[]];
+		 
+%{
+lookup states:
+
+If  Rel [Γ] [Γ']   and  [Γ ⊢ nd/alt A] was proven by "assumption" ,
+i.e. x:nd/alt A ∈ Γ ,
+
+then there is a derivation [Γ' ⊢ nd A] (which is by the corresponding assumption in Γ')
+
+Here, #p : [Γ ⊢ nd/alt A[]]  stands for a (parameter) variable; it matches any concrete variable declared in Γ.
+
+We implement lookup recursively on the context relation.
+
+}%
+
+rec lookup : Rel [Γ] [Γ'] → { #p:#[Γ ⊢ nd/alt (A[])] }  [Γ' ⊢ nd (A[])] =
+/ total r (lookup _ _ _ r) /
+fn r ⇒ mlam #p ⇒ case r of
+  | empty ⇒ impossible [ ⊢ #p]
+  | cons r' ⇒
+    (case [ _  ⊢ #p ] of
+      | [ Γ0, a:nd/alt A[] ⊢ #p'[..] ] ⇒
+  	let [Γ0' ⊢ M] = lookup r' [Γ0 ⊢ #p'] in
+	    [Γ0', a:nd A[] ⊢ M[..]]
+      | [Γ0, a:nd/alt A[] ⊢ a] ⇒ [_ , a:nd A[] ⊢ a]
+    )
+;
+    
+
+%{
+
+Main Soundness Theorem.
+
+}%
+rec trans : Rel [Γ] [Γ'] → [Γ ⊢ nd/alt A[]] → [Γ' ⊢ nd A[]] =
+/ total d (trans _ _ _ r d) /
+fn r ⇒ fn d ⇒ case d of
+  | [Γ ⊢ ⊃nI \a.D] ⇒
+    let [Γ', a:nd A[] ⊢ E] = trans (cons  r) [Γ, a:nd/alt _ ⊢ D] in
+     [Γ' ⊢ ⊃I \a.E]
+	
+  | [Γ ⊢ ⊃nE D1 D2] ⇒	
+	let [Γ' ⊢ E1] = trans r [Γ ⊢ D1] in
+	let [Γ' ⊢ E2] = trans r [Γ ⊢ D2] in
+	[Γ' ⊢ ⊃E E1 E2]
+  | [Γ ⊢ ∧nI D1 D2] ⇒
+	let [Γ' ⊢ E1] = trans r [Γ ⊢ D1] in
+	let [Γ' ⊢ E2] = trans r [Γ ⊢ D2] in
+	[Γ' ⊢ ∧I E1 E2]
+	    
+  | [Γ ⊢ ∧nE D (\a.\b.Dab)] ⇒
+	let [Γ' ⊢ E] = trans r [Γ ⊢ D] in        
+	let [Γ' ⊢ E1] = [Γ' ⊢ ∧El E] in           
+	let [Γ' ⊢ E2] = [Γ' ⊢ ∧Er E] in          
+	let [Γ', a:nd A[], b:nd B[] ⊢ Eab] = trans (cons (cons r)) [Γ, a:nd/alt _, b:nd/alt _ ⊢ Dab] in
+	[Γ' ⊢ Eab[..,E1,E2]]
+
+  | [Γ ⊢ ∨nIl D] ⇒
+	let [Γ' ⊢ E] = trans r [Γ ⊢ D] in
+	[Γ' ⊢ ∨Il E]
+
+  | [Γ ⊢ ∨nIr D] ⇒
+	let [Γ' ⊢ E] = trans r [Γ ⊢ D] in
+	[Γ' ⊢ ∨Ir E]
+  | [Γ ⊢ ∨nE D (\a.Da) (\b.Db)] ⇒
+	let [Γ' ⊢ E] = trans r [Γ ⊢ D] in
+	let [Γ', a:nd A[] ⊢ Ea] = trans (cons r) [Γ, a:nd/alt _ ⊢ Da] in
+        let [Γ', b:nd B[] ⊢ Eb] = trans (cons r) [Γ, b:nd/alt _ ⊢ Db] in
+	[Γ' ⊢ ∨E E (\a.Ea) (\b.Eb)]
+	
+	
+
+  | [Γ ⊢ ⊤nI] ⇒ [_ ⊢ ⊤I]
+  | [Γ ⊢ #p] ⇒ lookup  r [Γ ⊢ #p]
+;

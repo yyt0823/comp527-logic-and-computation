@@ -1,0 +1,109 @@
+% This file is for C2 and C3 of HW2 for COMP527
+% We provide an implementation of natural deduction for
+%   ∧ ⊤ ⊃ ∨
+% and we ask you to add ⊼ as a connective and add appropriate inference rules and local soundness/completeness cases.
+
+% You should search for 'TODO' and fill in what's necessary
+
+
+LF o : type =  % formulas
+  | ⊃ : o → o → o
+  | ⊤ : o
+  | ∧   : o → o → o
+  | ∨   : o → o → o
+  | ¬ : o → o
+% TODO (Part of A2) First, let's add A ⊼ B to our formulas. Finish the following line and uncomment it.
+  | ⊼ : o → o → o
+;
+
+% TODO Uncomment the following line once you finish defining the ⊼ constructor above. This will make ⊼ infix.
+--infix ⊼ 7 right.
+--infix ∧ 6 right.
+--infix ∨ 5 right.
+--infix ⊃ 4 right.
+--prefix ¬ 10.
+
+% If you did the above two TODOs correctly, this should compile (uncomment it to test!):
+let example_prop = [ ⊢ ⊤ ⊼ ⊤ ];
+
+
+% Inference rules for our natural deduction system
+LF nd : o → type = 
+  | ⊃I : (nd A → nd B)
+	 → nd (A ⊃ B)
+	       
+  | ⊃E : nd (A ⊃ B) → nd A 			  
+	 → nd B
+	       
+  | ∧I : nd A → nd B
+	 → nd  (A ∧ B)
+	       
+  | ∧El : nd (A ∧ B)
+	  → nd A
+
+  | ∧Er : nd (A ∧ B)
+	  → nd B
+
+  | ∨Il : nd A
+	  → nd (A ∨ B)
+  | ∨Ir : nd B → nd (A ∨ B)
+  | ∨E  :  nd (A ∨ B)
+        → (nd A → nd C)
+        → (nd B → nd C)        
+        → nd C
+  | ⊤I : nd ⊤
+  | ¬I : ({p:o} nd A → nd p)
+	 → nd (¬ A)
+	       
+  | ¬E : nd (¬ A) → nd A
+	 → nd C
+  | ⊼I : ({p:o} nd (A ∧ B) → nd p) → nd (A ⊼ B)
+  | ⊼E : nd (A ⊼ B) → nd (A ∧ B) → nd C
+	    
+% TODO A2: add your intro rule(s) and elim rule(s) for ⊼
+;
+
+
+
+% TODO b11: Write proofs of the following propositions and uncomment the lines
+rec b11-1 : [ ⊢ nd ((A ⊼ B) ⊃ (¬ (A ∧ B))) ] =
+[⊢ ⊃I (\u.
+¬I (\p. \v. ⊼E u v)
+      )]
+;
+rec b11-2 : [ ⊢ nd ((¬ (A ∧ B)) ⊃ (A ⊼ B)) ] =
+[⊢ ⊃I (\u.
+       ⊼I (\p. \v. ¬E u v))]
+
+;
+
+
+
+
+% -------------------------------------------------------
+schema ctx = nd A ;
+
+% Local Soundness
+inductive Reduce : (Γ : ctx) [Γ ⊢ nd A] → [Γ ⊢ nd A] → ctype =
+% Two conjunction cases
+| ∧Redl : Reduce [Γ ⊢ ∧El (∧I Da Db) ] [Γ ⊢ Da]
+| ∧Redr : Reduce [Γ ⊢ ∧Er (∧I Da Db) ] [Γ ⊢ Db]
+% One implication case
+| ⊃Red  : Reduce [Γ ⊢ ⊃E (⊃I (\u.D)) E] [Γ ⊢ D[..,E]]
+% Two disjunction cases
+| ∨Redl : Reduce [Γ ⊢ ∨E (∨Il D) (\a. Ea) (\b. Eb)] [Γ ⊢ Ea[..,D]]
+| ∨Redr : Reduce [Γ ⊢ ∨E (∨Ir D) (\a. Ea) (\b. Eb)] [Γ ⊢ Eb[..,D]]
+% TODO A3 : Add local soundness case(s) here for ⊼
+| ⊼Red : Reduce [Γ ⊢ ⊼E (⊼I (\p. \u. D)) E] [Γ ⊢ E[..]]
+;
+
+% Local Completeness
+inductive Expand : (Γ : ctx) [Γ ⊢ nd A] → [Γ ⊢ nd A] → ctype =
+| ∧Exp : Expand [ Γ ⊢ D] [Γ ⊢ ∧I (∧El D) (∧Er D)]
+| ⊃Exp : Expand [ Γ ⊢ D] [Γ ⊢ ⊃I \a. ⊃E D[..] a]	   
+| ∨Exp : Expand [ Γ ⊢ D] [Γ ⊢ ∨E D (\a. ∨Il a) (\b. ∨Ir b)]
+| ⊼Exp : Expand [Γ ⊢ D] [Γ ⊢ ⊼I (\p. \u. ⊼E D[..] u)]
+  % TODO A3 : Add local completeness case here for ⊼
+
+;
+

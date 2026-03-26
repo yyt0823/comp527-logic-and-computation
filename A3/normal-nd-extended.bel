@@ -1,0 +1,251 @@
+% Natural Deduction 
+% Author: Brigitte Pientka
+
+
+LF o : type =  % formulas
+  | ⊃ : o → o → o
+  | ⊤ : o
+  | ∧ : o → o → o
+  | ∨ : o → o → o
+  | ⊥ : o
+  | ¬ : o → o
+;
+
+--prefix ¬ 10.
+--infix ∧ 5 right.
+--infix ∨ 4 right.
+--infix ⊃ 3 right.
+
+ % Original Natural deduction
+LF nd : o → type = 
+  | ⊃I : (nd A → nd B)
+	 → nd (A ⊃ B)
+  | ⊃E : nd (A ⊃ B) → nd A
+	 → nd B
+  | ∧I : nd A → nd B → nd  (A ∧ B)
+  | ∧El : nd (A ∧ B) → nd A
+  | ∧Er : nd (A ∧ B) → nd B
+  | ∨Il : nd A → nd (A ∨ B)
+  | ∨Ir : nd B → nd (A ∨ B)
+  | ∨E  :  nd (A ∨ B)
+        → (nd A → nd C)
+        → (nd B → nd C)        
+        → nd C
+  | ⊤I : nd ⊤
+  | ⊥E : nd ⊥
+	 → nd C	 
+;
+
+%{
+Normal and Neutral Natural Deduction
+}%
+LF up : o → type =
+  | ⊃I↑   : (down A → up B)
+	  → up (A ⊃ B)
+  | ∧I↑  : up A → up B
+	   → up (A ∧ B)
+  | ∨Il↑ : up A
+	   → up (A ∨ B)
+  | ∨Ir↑ : up B
+	   → up (A ∨ B)
+  | ∨E↑  : down (A ∨ B)
+	   → (down A → up C)
+	   → (down B → up C)
+	   → up C
+  | ⊤I↑  : up ⊤
+  | ⊥E↑  : down ⊥
+	   → up C	   
+  | coe↑↓: down A
+         → up A
+
+and down : o → type =
+  | ∧El↓ : down (A ∧ B)
+	  → down A
+  | ∧Er↓ : down (A ∧ B)
+	  → down B
+  | ⊃E↓ : down (A ⊃ B) → up A
+	 → down B		 
+;
+
+schema ctx = nd A;
+schema dctx = down A;
+
+inductive Rel : {Γ:ctx} {Δ : dctx} ctype =
+  | empty : Rel [ ] [ ]
+  | cons  : Rel [Γ] [Δ]
+	    → Rel [Γ, a:nd A[]] [Δ, a:down A[]];
+		 
+
+%{
+lookup states:
+
+If  Rel [Γ] [Δ]   and  [Δ ⊢ down A] was proven by "assumption" ,
+i.e. x:down A ∈ Γ ,
+
+then there is a derivation [Γ ⊢ nd A] (which is by the corresponding assumption)
+
+Here, #p : [Δ ⊢ down A[]]  stands for a (parameter) variable; it matches any concrete variable declared in Δ
+
+We implement lookup recursively on the context relation.
+
+}%
+
+
+rec lookup : Rel [Γ] [Δ] → { #p:#[Δ ⊢ down A[]] }  [Γ ⊢ nd A[]] =
+/ total r (lookup _ _ _ r) /
+fn r ⇒ mlam #p ⇒ case r of
+  | empty ⇒ impossible [ ⊢ #p]
+  | cons r' ⇒
+    (case [ _  ⊢ #p ] of
+      | [ Δ0, a:down A[] ⊢ #p'[..] ] ⇒
+  	let [Γ0 ⊢ M] = lookup r' [Δ0 ⊢ #p'] in
+	    [Γ0, a:nd A[] ⊢ M[..]]
+      | [Δ0, a:down A[] ⊢ a] ⇒ [_ , a:nd A[] ⊢ a]
+    )
+;
+    
+
+
+rec sound : Rel [Γ] [Δ] → [Δ ⊢ up A[]] → [Γ ⊢ nd A[]] =
+/ total u (sound Γ Δ A r u) /
+fn r ⇒ fn d ⇒ case d of
+  | [Δ ⊢ ∧I↑ U1 U2] ⇒
+	let [Γ ⊢ E1] = sound r [Δ ⊢ U1] in
+	let [Γ ⊢ E2] = sound r [Δ ⊢ U2] in 
+	[Γ ⊢ ∧I E1 E2]
+  | [Δ ⊢ ⊃I↑ \v.U] ⇒
+	% use underscore _ whenever you do not have a name in scope 
+	let [Γ, v:nd A[] ⊢ E] = sound (cons r) [Δ, v:down _ ⊢ U] in
+	[Γ ⊢ ⊃I \v.E]
+
+  | [Δ ⊢ ⊤I↑] ⇒  [ _ ⊢ ⊤I]
+    % we use underscore _ since Γ is not in the scope of names introduced; it is hidden.
+
+  | [Δ ⊢ ⊥E↑ D] ⇒
+	let [Γ ⊢ E] = sound' r [Δ ⊢ D] in
+	[Γ ⊢ ⊥E E]
+		 
+		     
+  | [Δ ⊢ coe↑↓ D] ⇒
+    sound' r [Δ ⊢ D]		    
+
+  | [Δ ⊢ ∨Il↑ U] ⇒
+	let [Γ ⊢ E] = sound r [Δ ⊢ U] in
+	[Γ ⊢ ∨Il E]
+  | [Δ ⊢ ∨Ir↑ U] ⇒
+	let [Γ ⊢ E] = sound r [Δ ⊢ U] in
+	[Γ ⊢ ∨Ir E] 
+  | [Δ ⊢ ∨E↑ D (\a.U1) (\b.U2)] ⇒
+	let [Γ ⊢ E] = sound' r [Δ ⊢ D] in 
+	let [Γ, a:nd A[] ⊢ E1] = sound (cons r) [Δ, a:down _ ⊢ U1] in
+	let [Γ, a:nd B[] ⊢ E2] = sound (cons r) [Δ, b:down _ ⊢ U2] in
+	[Γ ⊢ ∨E E (\a.E1) (\b.E2)]
+
+	   
+and rec sound' : Rel [Γ] [Δ] → [Δ ⊢ down A[]] → [Γ ⊢ nd A[]] =
+/ total d (sound' Γ Δ A r d) /
+    fn r ⇒ fn d ⇒ case d of
+      | [Δ ⊢ ∧El↓ D] ⇒
+	    let [Γ ⊢ E] = sound' r [Δ ⊢ D] in
+	    [Γ ⊢ ∧El E]
+      | [Δ ⊢ ∧Er↓ D] ⇒
+	    let [Γ ⊢ E] = sound' r [Δ ⊢ D] in
+	    [Γ ⊢ ∧Er E]
+      | [Δ ⊢ ⊃E↓ D U] ⇒
+	    let [Γ ⊢ E1] = sound' r [Δ ⊢ D] in 
+	    let [Γ ⊢ E2] = sound r [Δ ⊢ U] in
+	    [Γ ⊢ ⊃E E1 E2]
+      | [Δ ⊢ #p] ⇒ lookup  r [Δ ⊢ #p]
+;
+
+
+% ------------------------------------------------- 
+
+%{
+Normal and Neutral Natural Deduction
+}%
+LF up+ : o → type =
+  | ⊃I+↑   : (down+ A → up+ B)
+	  → up+ (A ⊃ B)
+  | ∧I+↑  : up+ A → up+ B
+	   → up+ (A ∧ B)
+  | ∨Il+↑ : up+ A
+	   → up+ (A ∨ B)
+  | ∨Ir+↑ : up+ B
+	   → up+ (A ∨ B)
+  | ∨E+↑  : down+ (A ∨ B)
+	   → (down+ A → up+ C)
+	   → (down+ B → up+ C)
+	   → up+ C
+  | ⊤I+↑  : up+ ⊤
+  | ⊥E+↑  : down+ ⊥
+	   → up+ C	   
+  | coe+↑↓: down+ A
+          → up+ A
+
+and down+ : o → type =
+  | ∧El+↓ : down+ (A ∧ B)
+	  → down+ A
+  | ∧Er+↓ : down+ (A ∧ B)
+	  → down+ B
+  | ⊃E+↓ : down+ (A ⊃ B) → up+ A
+	   → down+ B
+  | bad_coer: up+ A
+	      → down+ A
+;
+
+LF up_and_down : o → type =
+  | up+down : up+ A → down+ A → up_and_down A
+; 
+
+schema dctx+ = down+ A;
+
+inductive Rel+ : {Γ:ctx} {Δ : dctx+} ctype =
+  | empty+ : Rel+ [ ] [ ]
+  | cons+  : Rel+ [Γ] [Δ]
+	    → Rel+ [Γ, a:nd A[]] [Δ, a:down+ A[]];
+
+
+
+rec lookup+ : Rel+ [Γ] [Δ] → { #p:#[Γ ⊢ nd A[]]}  [Δ ⊢ down+ A[]] =
+/ total r (lookup+ _ _ _ r) /
+fn r ⇒ mlam #p ⇒ case r of
+  | empty+ ⇒ impossible [ ⊢ #p]
+  | cons+ r' ⇒
+    (case [ _  ⊢ #p ] of
+      | [ Δ0, a:nd A[] ⊢ #p'[..] ] ⇒
+  	let [Γ0 ⊢ M] = lookup+ r' [Δ0 ⊢ #p'] in
+	    [Γ0, a:down+ A[] ⊢ M[..]]
+      | [Δ0, a:nd A[] ⊢ a] ⇒ [_ , a:down+ A[] ⊢ a]
+    )
+;
+
+rec complete : Rel+ [Γ] [Δ] → [Γ ⊢ nd A[]] → [Δ ⊢ up_and_down A[] ] =
+fn r ⇒ fn e ⇒ case e of
+  | [Γ ⊢ ∧I E1 E2] ⇒
+    let [Δ ⊢ up+down U1 D1] = complete r [Γ ⊢ E1] in
+    let [Δ ⊢ up+down U2 D2] = complete r [Γ ⊢ E2] in
+    let [Δ ⊢ U0] = [Δ ⊢ ∧I+↑ U1 U2] in
+    [Δ ⊢ up+down U0 (bad_coer U0)]
+  | [Γ ⊢ ∧El E] ⇒
+	let [Δ ⊢ up+down U D] = complete r [Γ ⊢ E] in
+	let [Δ ⊢ D0] = [Δ ⊢ ∧El+↓ D] in 
+	  [Δ ⊢ up+down (coe+↑↓ D0)  D0]
+  | [Γ ⊢ ∧Er E] ⇒
+	let [Δ ⊢ up+down U D] = complete r [Γ ⊢ E] in
+	let [Δ ⊢ D0] = [Δ ⊢ ∧Er+↓ D] in 
+	  [Δ ⊢ up+down (coe+↑↓ D0)  D0]
+  | [Γ ⊢ ⊃I \u. E] ⇒
+	let [Δ, a:down+ A[]  ⊢ up+down U D] = complete (cons+ r) [Γ, u: nd _ ⊢ E] in
+	let [Δ ⊢ U0] = [Δ ⊢ ⊃I+↑ \a.U ] in 
+	[Δ ⊢ up+down U0 (bad_coer U0) ]
+  | [Γ ⊢ ⊃E E1 E2] ⇒
+	let [Δ ⊢ up+down U1 D1] = complete r [Γ ⊢ E1] in 
+        let [Δ ⊢ up+down U2 D2] = complete r [Γ ⊢ E2] in 
+        let [Δ ⊢ D0] = [Δ ⊢ ⊃E+↓ D1 U2] in
+	[Δ ⊢ up+down (coe+↑↓ D0) D0]
+  | [Γ ⊢ ⊤I] ⇒ [_ ⊢ up+down (⊤I+↑)  (bad_coer ⊤I+↑) ]
+  | [Γ ⊢ #p] ⇒ let [Δ ⊢ Q] = lookup+ r [Γ ⊢ #p] in
+	       [Δ ⊢ up+down  (coe+↑↓ Q)   Q]
+;
+

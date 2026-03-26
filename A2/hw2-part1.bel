@@ -1,0 +1,200 @@
+% Natural Deduction - Hilbert Translation
+% adapted from Handbook article on Logical Frameworks
+% by F. Pfenning
+%
+% Author: Brigitte Pientka
+
+
+LF o : type =  % formulas
+  | ⊃ : o → o → o
+  | ⊤ : o
+  | ∧   : o → o → o
+  | ∨   : o → o → o
+  | ¬  : o → o
+;
+
+--prefix ¬ 10.
+--infix ∧ 5 right.
+--infix ∨ 4 right.
+--infix ⊃ 3 right.
+
+%{
+
+ Natural deduction
+
+}%
+LF nd : o → type = 
+  | ⊃I : (nd A → nd B)
+	 → nd (A ⊃ B)
+	       
+  | ⊃E : nd (A ⊃ B) → nd A 			  
+	 → nd B
+	       
+  | ¬I : ({p:o} nd A → nd p)
+	 → nd (¬ A)
+	       
+  | ¬E : nd (¬ A) → nd A
+	 → nd C
+	       
+  | ∧I : nd A → nd B
+	 → nd  (A ∧ B)
+	       
+  | ∧El : nd (A ∧ B)
+	  → nd A
+
+  | ∧Er : nd (A ∧ B)
+	  → nd B
+
+  | ∨Il : nd A
+	  → nd (A ∨ B)
+  | ∨Ir : nd B → nd (A ∨ B)
+  | ∨E  :  nd (A ∨ B)
+        → (nd A → nd C)
+        → (nd B → nd C)        
+        → nd C
+  | ⊤I : nd ⊤
+;
+
+
+
+%{
+
+Classical Natural Deduction -- with the rule byContra, 
+which allows for proofs by contradiction 
+
+       ------------- u
+        ¬ A true
+
+
+         p true
+---------------------------- byContra 
+          A true 
+}%
+LF cnd : o → type = 
+  | ⊃cI : (cnd A → cnd B)
+	 → cnd (A ⊃ B)
+  | ⊃cE : cnd (A ⊃ B) → cnd A
+	 → cnd B
+  | ¬cI : ({p:o} cnd A → cnd p)
+	 → cnd (¬ A)
+  | ¬cE : cnd (¬ A) → cnd A
+	 → cnd C
+  | ∧cI : cnd A → cnd B → cnd  (A ∧ B)
+  | ∧cEl : cnd (A ∧ B) → cnd A
+  | ∧cEr : cnd (A ∧ B) → cnd B
+  | ∨cIl : cnd A → cnd (A ∨ B)
+  | ∨cIr : cnd B → cnd (A ∨ B)
+  | ∨cE  :  cnd (A ∨ B)
+        → (cnd A → cnd C)
+        → (cnd B → cnd C)        
+        → cnd C
+  | ⊤cI : cnd ⊤
+  | byContra: ({p:o}cnd (¬ A) → cnd p)
+	 → cnd A
+;
+
+
+% Example proofs involving negation in (intuitionistic) nd
+rec nex0 : [ ⊢ nd ((¬A ∧ A) ⊃ ¬A)] = 
+[ ⊢ ⊃I (\v. % (¬A ∧ A) true
+            ∧El v
+       )
+]
+;
+ 
+rec nex1 : [ ⊢ nd ((¬ A ∧ A) ⊃ B)] = 
+[ ⊢ ⊃I (\u. ¬E (∧El u) (∧Er u))];
+
+rec nex2 : [ ⊢ nd (A ⊃ ¬(¬ A)) ] =
+[ ⊢ ⊃I (\u. ¬I (\p. \v. ¬E v u))];
+
+rec nex3 : [ ⊢ nd (¬ (A ∧ ¬ A)) ] =
+[ ⊢  ¬I (\p.\u.  %  u: A ∧ ¬ A true 
+	 ¬E (∧Er u)   (∧El u)   % To show: p true  (nd p)  
+        )
+ ]
+;
+
+rec nex4 : [ ⊢ nd ((A ∨ ¬ A) ⊃ (¬ ¬ A) ⊃ A) ] =
+[ ⊢  ⊃I (\u. %  (A ∨ ¬ A) true 
+	 ⊃I (\v. % (¬ ¬ A) true
+	     (∨E u  % (A ∨ ¬ A) true 
+	       (\w.w )  % assuming w:A true (nd A) we need to show w:A true (nd A)
+	       (\w'. ¬E v w'))
+	     % to show : A true
+	    ) 
+	)
+]
+;
+
+%{
+
+Alternative proof of example nex4 using the rules for classical natural deduction
+and the rule byContra instead of making the assumption (A ∨ ¬ A) explicit
+
+}%
+
+rec nex4c : [  ⊢ cnd ((¬ ¬ A) ⊃ A) ] =
+[ ⊢ ⊃cI (\u.                % u: (¬ ¬ A) true 
+	 byContra (\p.\v.    % v : ¬ A true 
+		     ¬cE u v % proves : p true    
+		  )         % proves : A true
+	 ) 
+  ];
+
+
+%{ Exercises below. Remember, it has to be done in the classical system!
+     Use proof by contradiction only when necessary.
+}%
+rec b1 : [ ⊢ cnd (¬ A ∨ ¬ B ⊃ ¬(A ∧ B))] =
+[ ⊢ ⊃cI (\u.
+    ¬cI (\p. \v.
+      ∨cE u
+        (\w.
+          ¬cE w (∧cEl v)
+        )
+        (\t.
+          ¬cE t (∧cEr v)
+        )
+    )
+  )
+];
+
+rec b2 : [ ⊢ cnd (¬ A ∧ ¬ B ⊃ ¬(A ∨ B))] =
+[⊢ ⊃cI (\u.
+	¬cI (\p. \v.
+	     ∨cE v
+		 (\x. ¬cE (∧cEl u) x)
+		 (\y. ¬cE (∧cEr u) y)
+	    )
+       )
+]
+;
+
+rec a1 : [ ⊢ cnd (¬(A ∨ B) ⊃ (¬ A ∧ ¬ B))] =
+[⊢ ⊃cI (\u.
+∧cI (¬cI (\p. \x. ¬cE u (∨cIl x))) (¬cI (\p. \y. ¬cE u (∨cIr y)))
+       )
+]
+;
+
+rec b3 : [ ⊢ cnd (¬(A ∧ B) ⊃ (¬ A ∨ ¬ B))] =
+[⊢ ⊃cI (\u.
+	byContra (\p. \v.
+		  ¬cE u (
+			  ∧cI (
+				   byContra (\p. \x. ¬cE v (∨cIl x))
+			      )
+			      (
+				   byContra (\p. \y. ¬cE v (∨cIr y))
+			      )
+
+		      )))]
+;
+
+rec b4 : [ ⊢ cnd ((¬ (¬ (¬ A))) ⊃ ¬ A)] =
+[⊢ ⊃cI (\u.
+byContra (\p. \v. ¬cE u v)
+       )]
+;
+

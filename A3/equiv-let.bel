@@ -1,0 +1,93 @@
+LF o : type =  % formulas
+  | ⊃ : o → o → o
+  | ⊤ : o
+  | ∧ : o → o → o
+;
+
+--infix ∧ 5 right.
+--infix ⊃ 3 right.
+
+% Proof Terms
+LF tm : o → type =
+  | lam : (tm A → tm B) → tm (A ⊃ B)
+  | app : tm (A ⊃ B) → tm A → tm B
+  | unit: tm ⊤
+  | pair: tm A → tm B → tm (A ∧ B)
+  | fst : tm (A ∧ B) → tm A
+  | snd : tm (A ∧ B) → tm B
+;
+
+schema tctx = tm A;
+
+
+% Extended proof terms
+LF exp : o → type =
+  | function: (exp A → exp B) → exp (A ⊃ B)
+  | apply : exp (A ⊃ B)  → exp A → exp B
+  | let-val : exp A → (exp A → exp C) → exp C
+  | tuple : exp A → exp B → exp (A ∧ B)
+  | first : exp (A ∧ B) → exp A
+  | second: exp (A ∧ B) → exp B
+  | un    : exp ⊤
+; 
+
+schema ectx = exp A;
+
+
+inductive Rel : {Γ : tctx} {Δ : ectx} ctype =
+  | empty : Rel [ ] [ ]
+  | cons  : Rel [Γ] [Δ]
+	    → Rel [Γ, x:tm A[]] [Δ, x:exp A[]]
+;
+
+rec lookup : Rel [Γ] [Δ] → { #p:#[Δ ⊢ exp A[]] }  [Γ ⊢ tm A[]] =
+/ total r (lookup _ _ _ r) /
+fn r ⇒ mlam #p ⇒ case r of
+  | empty ⇒ impossible [ ⊢ #p]
+  | cons r' ⇒
+    (case [ _  ⊢ #p ] of
+      | [ Δ0, a:exp A[] ⊢ #p'[..] ] ⇒
+  	let [Γ0 ⊢ M] = lookup r' [Δ0 ⊢ #p'] in
+	    [Γ0, a:tm A[] ⊢ M[..]]
+      | [Δ0, a:exp A[] ⊢ a] ⇒ [_ , a:tm A[] ⊢ a]
+    )
+;
+    
+
+%{
+
+Implement a function that translates well-typed 
+expressions (exp A) to well-typed terms (tm A) 
+
+}%
+
+rec trans : Rel [Γ] [Δ] → [Δ ⊢ exp A[]] → [Γ ⊢ tm A[]] =
+fn r ⇒ fn e ⇒ case e of
+  | [Δ ⊢ #p] ⇒ lookup r [Δ ⊢ #p]
+  | [Δ ⊢ un] ⇒ [_ ⊢ unit]
+  | [Δ ⊢ function \x.E] ⇒
+	let [Γ, x:tm _ ⊢ M] = trans (cons r) [Δ, x:exp _ ⊢ E] in
+	[Γ ⊢ lam \x. M]
+  | [Δ ⊢ apply E1 E2] ⇒
+	let [Γ ⊢ M1] = trans r [Δ ⊢ E1] in
+	let [Γ ⊢ M2] = trans r [Δ ⊢ E2] in
+      [Γ ⊢ app M1 M2]
+  | [Δ ⊢ tuple E1 E2] ⇒
+	let [Γ ⊢ M1] = trans r [Δ ⊢ E1] in
+	let [Γ ⊢ M2] = trans r [Δ ⊢ E2] in
+	[Γ ⊢ pair M1 M2]
+  | [Δ ⊢ first E] ⇒
+	let [Γ ⊢ D] = trans r [Δ ⊢ E] in
+	[Γ ⊢ fst D]
+  | [Δ ⊢ second E] ⇒
+	let [Γ ⊢ D] = trans r [Δ ⊢ E] in
+	[Γ ⊢ snd D]
+  | [Δ ⊢ let-val E1 (\x.E2)] ⇒ let [Γ ⊢ M1] = trans r [Δ ⊢ E1] in
+      let [Γ, x:tm _ ⊢ M2] =
+            trans (cons r)
+                  [Δ, x:exp _ ⊢ E2]
+      in
+      [Γ ⊢ app (lam \x. M2) M1]
+
+;
+

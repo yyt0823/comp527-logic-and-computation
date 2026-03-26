@@ -1,0 +1,173 @@
+% Natural Deduction 
+% adapted from Handbook article on Logical Frameworks
+% by F. Pfenning
+%
+% Author: Brigitte Pientka
+%
+
+i : type. % Type of individuals; we leave elements abstract.
+c : i.
+LF o : type =  % formulas
+  | ⊃ : o → o → o
+  | ⊤ : o
+  | ∧   : o → o → o
+  | ∨   : o → o → o
+  | ¬  : o → o
+  | ∀  : (i → o) → o
+  | ∃  : (i → o) → o
+;
+
+--prefix ¬ 10.
+--infix ∧ 6 right.
+--infix ∨ 5 right.
+--infix ⊃ 4 right.
+--prefix ∀ 8.
+--prefix ∃ 8.
+
+%{
+
+ Natural deduction
+
+}%
+LF nd : o → type = 
+  | ⊃I : (nd A → nd B)
+	 → nd (A ⊃ B)
+	       
+  | ⊃E : nd (A ⊃ B) → nd A 			  
+	 → nd B
+	       
+  | ¬I : ({p:o} nd A → nd p)
+	 → nd (¬ A)
+	       
+  | ¬E : nd (¬ A) → nd A
+	 → nd C
+	       
+  | ∧I : nd A → nd B
+	 → nd  (A ∧ B)
+	       
+  | ∧El : nd (A ∧ B)
+	  → nd A
+
+  | ∧Er : nd (A ∧ B)
+	  → nd B
+
+  | ∨Il : nd A
+	  → nd (A ∨ B)
+  | ∨Ir : nd B → nd (A ∨ B)
+  | ∨E  :  nd (A ∨ B)
+        → (nd A → nd C)
+        → (nd B → nd C)        
+        → nd C
+  | ⊤I : nd ⊤
+
+  | ∀I : ({a:i} nd (A a))   % for a fresh/new parameter a:i (assuming such an indivudal a exists), prove nd (A a)
+        %-----------------    this means we replace the bound variable in A with a fresn/new parameter a
+	 → nd (∀ (\x. A x))     % Note : A has type i → o
+
+  | ∀E : {T:i} nd (∀ A) 
+	 → nd (A T)         % Since A has type i → o, we can apply it to an individual T
+
+  | ∃I : {T:i} nd (A T)           
+	 → nd (∃ A)
+
+  | ∃E : nd (∃ A)
+	 → ({a:i} nd (A a) → nd C)
+	 → nd C
+;
+
+
+rec u0 : [ ⊢ nd (∀ (\x. A[x] ⊃ A[x]))] = 
+[ ⊢ ∀I \a. (⊃I \u. u)] ;
+
+
+rec u1 : [ ⊢ nd ((∀ (\x. A[x] ∧ B[x])) ⊃  ((∀ \x.A[x]) ∧ (∀ \x.B[x]))) ] =
+[ ⊢ ⊃I \u. % (∀ \x.A[x] ∧ B[x]) true
+       (∧I  (∀I \a. ∧El (∀E a u))   % prove : ∀ a. A[a]
+  	    (∀I \a. ∧Er (∀E a u))  % prove : ∀ a. B[a] 
+       )
+]
+;
+
+
+rec u2 : [ ⊢ nd (∀ \x. (∃ \y.  P[x]  ⊃ P[y]))] =
+[ ⊢ ∀I \a. ∃I a (⊃I \u. u) 
+]
+;
+
+
+%%%% Exercises below %%%%
+%{
+TA note:If the particular conjecture is NOT true, please comment out the problem
+or outright delete the problem instead of leaving it as a hole (the ?). I do not
+want to see holes when I'm grading, and I might mistakenly believe that you did
+not do the problem if you leave it as a hole.
+More specifically, this means that the expected output is:
+> beluga hw2-part2.bel
+## Type Reconstruction begin: hw2-part2.bel ##
+## Type Reconstruction done:  hw2-part2.bel ##
+-------------------------------------------------------------------------------
+Also, some comments on Beluga syntax. Let's take a look at the type of b5
+> [ ⊢ nd (∃ \x. (A[] ⊃ B[x])) ⊃ A ⊃ (∃ \x. B[x])]
+Let's look at the left side of the top-most implication:
+> (∃ \x. (A[] ⊃ B[x]))
+This says there exists some x (of type i, corresponding to τ on paper) such that
+A implies B.
+> A[] signifies to Beluga that A does NOT depend on anything (in particular, x)
+> B[x] signifies to Beluga that B does depend on x
+
+Technically in this context, I could have written
+> (∃ \x. (A[] ⊃ B))
+and Beluga will automatically fill in B[x] for B, but I wrote out the
+dependencies explicitly hopefully to make it less confusing.
+On the other hand, A[] is necessary because with just A, Beluga will assume A
+depends on x (i.e. A[x]), which is not what we want here.
+}%
+
+rec b5 : [ ⊢ nd ((∃ \x. (A[] ⊃ B[x])) ⊃ A ⊃ (∃ \x. B[x]))] =
+[⊢ ⊃I (\u.
+       ⊃I (\v.
+	   ∃E u (\x. \w.
+			  ∃I x (⊃E w v)
+		)
+	      )
+	  )]
+;
+%{
+rec b6 : [ ⊢ nd ((∃ \x. (A[] ⊃ P[x])) ⊃ A ⊃ (∀ \x. P[x]))] =
+//not true thus not provable
+;
+}%
+
+
+rec b7 : [ ⊢ nd ((∀ \x. (P[x] ⊃ A)) ⊃ (∃ \x. (P[x] ⊃ A)))] =
+  [ ⊢ ⊃I (\u.
+         ∃I c (∀E c u)
+       )
+  ]
+;
+rec b8 : [ ⊢ nd ((∃ \x. (P[x] ⊃ A[])) ⊃ (∀ \x. P[x]) ⊃ A)] =
+[ ⊢ ⊃I (\v.
+         ⊃I (\w.
+             ∃E v (\x. \u.
+                 ⊃E u (∀E x w)
+             )
+         )
+       )
+  ]
+;
+%{
+rec b9 : [ ⊢ nd (¬(∀ \x. B[x]) ⊃ (∃ \x. (¬ B[x])))] =
+//true but not provable, need the double negation elimination rule 
+;
+}%
+
+rec b10 : [ ⊢ nd (¬(∃ \x. B[x]) ⊃ (∀ \x. (¬ B[x])))] =
+[ ⊢
+  ⊃I (\u.                   
+    ∀I (\x.                
+      ¬I (\p. \v.           
+         ¬E u (∃I x v)
+      )
+    ))
+];
+
